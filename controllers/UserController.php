@@ -9,8 +9,6 @@ use yii\web\BadRequestHttpException;
 
 class UserController extends \humhub\components\Controller
 {
-    public $subLayout = '@humhub/modules/user/views/account/_layout';
-
     /**
      * Not strict, so guests can switch the mode on public pages even if guest mode is disabled
      */
@@ -19,23 +17,17 @@ class UserController extends \humhub\components\Controller
     protected function getAccessRules()
     {
         return [
-            ['login' => ['index']],
             ['post' => ['switch']],
             ['json' => ['switch']],
         ];
     }
 
+    /**
+     * The former account settings page: the colour mode is now in the core account settings
+     */
     public function actionIndex()
     {
-        $form = new UserSetting();
-
-        if ($form->load(Yii::$app->request->post()) && $form->save()) {
-
-            $this->view->saved();
-            $this->redirect(['/dark-mode/user']);
-        }
-
-        return $this->render('index', ['model' => $form]);
+        return $this->redirect(['/user/appearance']);
     }
 
     /**

@@ -1,5 +1,13 @@
 Changelog
 =========
+## 3.0.0 (Unreleased)
+HumHub 1.20 has its own colour mode (Account Settings > Appearance, Administration > Appearance > Dark Mode). This module now only adds the top bar switch for it.
+- Enh: The top bar switch saves the core colour mode of the user; guests keep their choice for the session
+- Enh: The switch is shown only when the dark mode is allowed in Administration > Appearance > Dark Mode
+- Chg: Removed the module's account settings page and its "Default Mode" setting (now in the core)
+- Chg: Migration copying the users' choices and the default mode to the core settings, and allowing the dark mode
+- Chg: Min core version 1.20
+
 ## 2.3.0 (27/10/2026)
 - Enh: Replace the top bar modal with a dropdown applying the selected mode immediately
 - Fix: Guests could not switch the mode on public pages when guest access is disabled

@@ -2,55 +2,54 @@
 
 namespace humhub\modules\darkMode;
 
-use humhub\modules\darkMode\widgets\SwitchButton;
 use humhub\modules\darkMode\models\UserSetting;
-use humhub\modules\ui\menu\MenuLink;
+use humhub\modules\darkMode\widgets\SwitchButton;
 use humhub\components\View;
 use Yii;
-use yii\helpers\Url;
+use yii\helpers\Json;
 
 class Events
 {
-    public static function onViewBeginBody($event)
+    /**
+     * Applies the colour mode a guest chose in the top bar. Logged-in users need nothing here: their choice is the
+     * core setting, which the core head script applies.
+     */
+    public static function onViewEndBody($event)
     {
         if (
-            Yii::$app->request->isConsoleRequest
+            !Yii::$app->request instanceof \yii\web\Request
             || Yii::$app->request->isAjax
+            || !Yii::$app->user->isGuest
+            || !Yii::$app->appearance->isDarkModeAllowed()
         ) {
             return;
         }
 
-        $mode = (new UserSetting())->darkMode;
-
-        if ($mode === UserSetting::OPTION_DARK) {
-            Yii::$app->view->registerJs("
-            (function() {
-                $('html').attr('data-bs-theme', 'dark');
-            })();
-            ", View::POS_HEAD);
-        } elseif ($mode === UserSetting::OPTION_DEFAULT) {
-            Yii::$app->view->registerJs("
-            (function() {
-                if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                    $('html').attr('data-bs-theme', 'dark');
-                    $('html').attr('data-dark-mode-default', true);
-                }
-                window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-                    if (!$('html').attr('data-dark-mode-default') || $('html').attr('data-dark-mode-default') == 'false') return;
-                    if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                        $('html').attr('data-bs-theme', 'dark');
-                    } else {
-                        $('html').attr('data-bs-theme', 'light');
-                    }
-                });
-            })();
-            ", View::POS_HEAD);
+        $mode = UserSetting::getGuestMode();
+        if ($mode === null) {
+            return;
         }
+
+        // Registered after the core head script (View::endBody()), so it runs after it and its listener runs last
+        $event->sender->registerJs('
+            (function (mode) {
+                var root = document.documentElement;
+                var dark = window.matchMedia("(prefers-color-scheme: dark)");
+                var apply = function () {
+                    root.setAttribute("data-bs-theme", mode === "system" ? (dark.matches ? "dark" : "light") : mode);
+                };
+                apply();
+                dark.addEventListener("change", apply);
+            })(' . Json::htmlEncode($mode) . ');
+        ', View::POS_HEAD, 'dark-mode-guest');
     }
-    
+
     public static function onNotificationAddonInit($event)
     {
-        if (Yii::$app->getModule('dark-mode')->settings->get('showButton', true)) {
+        if (
+            Yii::$app->appearance->isDarkModeAllowed()
+            && Yii::$app->getModule('dark-mode')->settings->get('showButton', true)
+        ) {
             try {
                 $event->sender->addWidget(SwitchButton::class, [], ['sortOrder' => 200]);
             } catch (\Throwable $e) {
@@ -58,21 +57,4 @@ class Events
             }
         }
     }
-    
-    public static function onAccountSettingsMenuInit($event)
-    {
-        $menu = $event->sender;
-        
-        $menu->addEntry(new MenuLink([
-        'icon' => 'fa-moon-o',
-            'label' => Yii::t('DarkModeModule.base', 'Dark Mode'),
-            'url' => Url::toRoute('/dark-mode/user/'),
-            'sortOrder' => 900,
-            'isActive' => (Yii::$app->controller->module
-                    && Yii::$app->controller->module->id === 'dark-mode'
-                    && Yii::$app->controller->id === 'user'),
-        ]));
-
-        return true;
-    } 
 }

@@ -2,67 +2,49 @@
 
 namespace humhub\modules\darkMode\models;
 
+use humhub\components\Appearance;
 use Yii;
 
 /**
- * UserSetting is the model for the theme preference of guests (via session) AND logged in users
+ * The colour mode chosen in the top bar: the core setting for logged-in users, the session for guests
  */
 class UserSetting extends \yii\base\Model
 {
-    const OPTION_DEFAULT = 'default';
-    const OPTION_LIGHT = 'light';
-    const OPTION_DARK = 'dark';
+    const OPTION_DEFAULT = Appearance::SYSTEM;
+    const OPTION_LIGHT = Appearance::LIGHT;
+    const OPTION_DARK = Appearance::DARK;
 
-    const SESSION_KEY_PREFIX = 'dark_mode_option';
+    const SESSION_KEY = 'dark-mode.colorMode';
 
-    public $darkMode = self::OPTION_DEFAULT;
+    public $darkMode;
 
     public function init()
     {
         parent::init();
 
-        $default = self::getDefaultMode();
-        $this->darkMode = $default;
-
-        // get setting
-        if (Yii::$app->user->isGuest) {
-            if (Yii::$app->session->isActive) {
-                $this->darkMode = Yii::$app->session->get(self::SESSION_KEY_PREFIX, $default);
-            }
-        } else {
-            $settings = Yii::$app->getModule('dark-mode')->settings->user();
-            $this->darkMode = $settings->get('darkMode', $default);
-        }
+        $this->darkMode = Yii::$app->user->isGuest
+            ? (self::getGuestMode() ?? Yii::$app->appearance->getDefault(Appearance::COLOR_MODE))
+            : Yii::$app->appearance->get(Appearance::COLOR_MODE);
     }
 
     /**
-     * Returns the module-wide default mode configured by the administrator,
-     * used for users/guests who have not chosen a preference yet.
-     *
-     * @return string one of OPTION_DEFAULT, OPTION_LIGHT, OPTION_DARK
+     * @return string|null the mode the guest chose, null if none
      */
-    public static function getDefaultMode()
+    public static function getGuestMode(): ?string
     {
-        $module = Yii::$app->getModule('dark-mode');
-
-        if (!$module) {
-            return self::OPTION_DEFAULT;
+        if (!Yii::$app->session->getHasSessionId() && !Yii::$app->session->isActive) {
+            return null;
         }
 
-        return $module->settings->get('defaultMode', self::OPTION_DEFAULT);
+        $mode = Yii::$app->session->get(self::SESSION_KEY);
+
+        return in_array($mode, [self::OPTION_DEFAULT, self::OPTION_LIGHT, self::OPTION_DARK], true) ? $mode : null;
     }
 
     public function rules()
     {
         return [
             ['darkMode', 'in', 'range' => [self::OPTION_DEFAULT, self::OPTION_LIGHT, self::OPTION_DARK]],
-        ];
-    }
-
-    public function attributeLabels()
-    {
-        return [
-            'darkMode' => Yii::t('DarkModeModule.base', 'Theme preferences')
         ];
     }
 
@@ -79,7 +61,7 @@ class UserSetting extends \yii\base\Model
             static::OPTION_DARK => Yii::t('DarkModeModule.base', 'Dark'),
         ];
 
-        $default = self::getDefaultMode();
+        $default = Yii::$app->appearance->getDefault(Appearance::COLOR_MODE);
         $labels[$default] .= ' ' . Yii::t('DarkModeModule.base', '(Default)');
 
         return $labels;
@@ -87,22 +69,15 @@ class UserSetting extends \yii\base\Model
 
     public function save()
     {
-        if (!$this->validate()) {
+        if (!Yii::$app->appearance->isDarkModeAllowed() || !$this->validate()) {
             return false;
         }
 
-        if (Yii::$app->session->isActive) {
-            Yii::$app->session->set(self::SESSION_KEY_PREFIX, $this->darkMode);
-        }
-
-        // Return for guests
         if (Yii::$app->user->isGuest) {
-            return true;
+            Yii::$app->session->set(self::SESSION_KEY, $this->darkMode);
+        } else {
+            Yii::$app->appearance->set(Appearance::COLOR_MODE, $this->darkMode, Yii::$app->user->getIdentity());
         }
-
-        // Save user setting
-        $settings = Yii::$app->getModule('dark-mode')->settings->user();
-        $settings->set('darkMode', $this->darkMode);
 
         return true;
     }
